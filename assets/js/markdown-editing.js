@@ -76,7 +76,16 @@
 
   function blocks(source, marked) {
     let offset = 0;
-    return marked.lexer(source).map(token => {
+    // Keep definitions in the source map. Marked normally removes these tokens.
+    const defaults = marked.defaults;
+    const lexer = new marked.Lexer({ ...defaults, extensions: { ...defaults.extensions,
+      block: [function (text) {
+        if (this.lexer.tokens.at(-1)?.type === 'paragraph') return;
+        const token = this.lexer.tokenizer.def(text);
+        if (token && !this.lexer.tokens.links[token.tag]) this.lexer.tokens.links[token.tag] = { href: token.href, title: token.title };
+        return token;
+      }, ...(defaults.extensions?.block || [])] } });
+    return lexer.lex(source).map(token => {
       const block = { token, from: offset, to: offset + token.raw.length };
       offset = block.to;
       return block;
@@ -88,6 +97,7 @@
     const collect = token => token.type === 'code' ? [token]
       : [...(token.tokens || []), ...(token.items || [])].flatMap(collect);
     for (const block of blocks(source, marked)) {
+      if (block.token.type === 'def') { ranges.push(block); continue; }
       const codes = collect(block.token);
       if (!codes.length) continue;
       if (block.token.type === 'code') { ranges.push(block); continue; }
@@ -134,15 +144,20 @@
     return ranges;
   }
 
-  function inlineTokens(source, marked, offset = 0) {
+  function inlineTokens(source, marked, offset = 0, links = null) {
     const spans = [];
     let position = offset;
-    for (const token of marked.Lexer.lexInline(source)) {
+    const lexer = new marked.Lexer();
+    if (links) lexer.tokens.links = links;
+    for (const token of lexer.inlineTokens(source)) {
       const span = { token, from: position, to: position + token.raw.length };
       spans.push(span);
       if (token.tokens && typeof token.text === 'string') {
         const prefix = token.raw.indexOf(token.text);
-        if (prefix >= 0) spans.push(...inlineTokens(token.text, marked, position + prefix));
+        // Bare URLs keep the same raw text. Only parse a smaller inner range.
+        if (prefix >= 0 && token.text.length < token.raw.length) {
+          spans.push(...inlineTokens(token.text, marked, position + prefix, links));
+        }
       }
       position = span.to;
     }
@@ -179,17 +194,211 @@
   function linkTarget(source, selections, marked, image = false) {
     let target = primary(selections);
     let label = source.slice(target.from, target.to), url = '';
+    const reference = image && imageReferences(source, marked).find(entry => entry.from <= target.from && entry.to >= target.to
+      || entry.reference.from <= target.from && entry.reference.to >= target.to);
+    if (reference) return { from: reference.from, to: reference.to, label: reference.label, url: reference.url, reference: reference.reference };
+    const embedded = image && embeddedImages(source, marked).find(entry => !entry.reference && entry.from <= target.from && entry.to >= target.to);
+    if (embedded) return { from: embedded.from, to: embedded.to, label: embedded.label, url: embedded.url };
     const start = target.from ? source.lastIndexOf('\n', target.from - 1) + 1 : 0;
     const end = source.indexOf('\n', target.to);
     const existing = inlineTokens(source.slice(start, end < 0 ? source.length : end), marked, start)
       .find(span => span.token.type === (image ? 'image' : 'link') && span.from <= target.from && span.to >= target.to);
     if (existing) { target = { from: existing.from, to: existing.to }; label = existing.token.text; url = existing.token.href; }
-    return { ...target, label, url };
+    const container = image && blocks(source, marked).find(block => block.from <= target.from && block.to > target.from);
+    return { ...target, label, url, inlineOnly: Boolean(container && ['list', 'blockquote', 'code', 'html'].includes(container.token.type)) };
   }
 
-  function link(source, selections, target, value, url, image = false) {
+  function link(source, selections, target, value, url, image = false, options = {}) {
     const label = value.replace(/\\/g, '\\\\').replace(/([\[\]])/g, '\\$1').replace(/\r?\n/g, ' ');
-    return replacement(source, selections, target, `${image ? '!' : ''}[${label}](<${url}>)`, image ? 2 : 1, label.length);
+    const start = source.lastIndexOf('\n', target.from - 1) + 1;
+    const end = source.indexOf('\n', target.to);
+    const standalone = /^ {0,3}$/.test(source.slice(start, target.from))
+      && /^[ \t]*$/.test(source.slice(target.to, end < 0 ? source.length : end));
+    const compact = image && standalone && !target.inlineOnly && /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/]+={0,2}$/i.test(url);
+    if (compact || image && target.reference) {
+      return referenceImage(source, selections, target, label, url, options);
+    }
+    const text = `${image ? '!' : ''}[${label}](<${url}>)`;
+    return replacement(source, selections, target, text, image ? 2 : 1, label.length);
+  }
+
+  const embeddedDestination = url => /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/]+={0,2}$/i.test(url);
+  const referenceKey = value => value.trim().replace(/\s+/g, ' ').toLowerCase();
+
+  function imageReferences(source, marked) {
+    const documentBlocks = blocks(source, marked);
+    const definitions = new Map();
+    for (const block of documentBlocks) if (block.token.type === 'def' && !definitions.has(block.token.tag)) definitions.set(block.token.tag, block);
+    const entries = [];
+    for (const block of documentBlocks) {
+      if (block.token.type !== 'paragraph') continue;
+      let from = block.from;
+      for (const token of block.token.tokens || []) {
+        const to = from + token.raw.length;
+        const match = token.type === 'image' && token.raw.match(/\]\[([^\]\n]*)\]$/);
+        const id = match ? referenceKey(match[1] || token.text)
+          : token.type === 'image' && /^!\[[^\]\n]+\]$/.test(token.raw) ? referenceKey(token.raw.slice(2, -1)) : '';
+        const definition = definitions.get(id);
+        if (definition && definition.token.href === token.href) {
+          const first = source.lastIndexOf('\n', from - 1) + 1;
+          const next = source.indexOf('\n', to);
+          const startLine = source.slice(0, from).split('\n').length;
+          const definitionText = definition.token.raw.replace(/\n+$/, '');
+          const definitionLine = source.slice(0, definition.from).split('\n').length;
+          const uses = [...source.matchAll(/\[((?:\\.|[^\]\\\n])*)\]/g)].filter(part => referenceKey(part[1]) === id).length;
+          entries.push({ from, to, startLine, endLine: startLine + token.raw.split('\n').length - 1,
+            label: token.text, url: token.href,
+            standalone: /^ {0,3}$/.test(source.slice(first, from)) && /^[ \t]*$/.test(source.slice(to, next < 0 ? source.length : next)),
+            reference: { id, from: definition.from, to: definition.from + definitionText.length,
+              startLine: definitionLine, endLine: definitionLine + definitionText.split('\n').length - 1,
+              title: definition.token.title, shared: uses > 2 } });
+        }
+        from = to;
+      }
+    }
+    return entries;
+  }
+
+  function referenceImage(source, selections, target, label, url, options) {
+    const marked = options.marked;
+    if (!marked) throw new Error('The Markdown parser is not ready.');
+    const existing = target.reference;
+    const reuse = existing && (target.url === url || !existing.shared);
+    let id = reuse ? existing.id : '';
+    if (!id) {
+      const name = options.filename?.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 48).toLowerCase();
+      const base = name ? `image-${name}` : 'image';
+      const reserved = new Set([...source.matchAll(/\[((?:\\.|[^\]\\\n])*)\]/g)].map(match => referenceKey(match[1])));
+      let number = 1;
+      id = name ? base : base + '-1';
+      while (reserved.has(id)) id = base + '-' + ++number;
+    }
+    const text = `![${label}][${id}]`;
+    const edits = [];
+    let body = text, cursor = 2, length = label.length, destination = { from: target.from, to: target.to };
+    if (!target.url) {
+      // Keep the writing caret before the definitions, with its own paragraph.
+      const trailing = source.slice(target.to).match(/^[ \t]*/)[0].length;
+      destination.to += trailing;
+      const after = source.slice(destination.to);
+      const gap = Math.max(0, (after.trim() ? 4 : 2) - after.match(/^\n*/)[0].length);
+      body += '\n'.repeat(gap);
+      cursor = text.length + 2;
+      length = 0;
+    }
+    edits.push({ ...destination, text: body });
+    const title = reuse && existing.title ? ` "${existing.title.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : '';
+    const definition = `[${id}]:\n<${url}>${title}`;
+    if (reuse && target.url !== url) edits.push({ from: existing.from, to: existing.to, text: definition });
+    else if (!reuse) {
+      const atEnd = destination.to === source.length;
+      const before = atEnd ? source.slice(0, destination.from) + body : source;
+      const gap = Math.max(0, (atEnd && !target.url ? 4 : 2) - before.match(/\n*$/)[0].length);
+      const suffix = '\n'.repeat(gap) + definition + '\n';
+      if (atEnd) edits[0].text += suffix;
+      else edits.push({ from: source.length, to: source.length, text: suffix });
+    }
+    const plan = finish(source, selections, edits, [{ from: target.from, start: cursor, end: cursor + length }]);
+    const result = apply(source, plan);
+    if (marked.lexer(result).links[id]?.href !== url || !imageReferences(result, marked)
+      .some(entry => entry.from === mapOffset(target.from, plan.edits, -1) && entry.reference.id === id && entry.url === url)) {
+      throw new Error('Close any unfinished code block or comment before inserting an embedded image.');
+    }
+    plan.imageReference = id;
+    return plan;
+  }
+
+  function portableImages(source, ranges, text, marked) {
+    const definitions = new Map();
+    for (const image of imageReferences(source, marked)) {
+      if (!embeddedDestination(image.url) || !ranges.some(range => range.from <= image.from && range.to >= image.to)) continue;
+      const ref = image.reference;
+      if (!ranges.some(range => range.from < ref.to && range.to > ref.from)) definitions.set(ref.id, source.slice(ref.from, ref.to));
+    }
+    if (!definitions.size) return text;
+    return text + '\n'.repeat(Math.max(0, 2 - text.match(/\n*$/)[0].length)) + [...definitions.values()].join('\n\n') + '\n';
+  }
+
+  function pasteImages(source, selections, text, marked) {
+    if (!source.trim()) return insertion(source, selections, text);
+    const images = imageReferences(text, marked).filter(image => embeddedDestination(image.url));
+    if (!images.length) return insertion(source, selections, text);
+    const existing = marked.lexer(source).links;
+    const reserved = new Set([...source.matchAll(/\[((?:\\.|[^\]\\\n])*)\]/g)].map(match => referenceKey(match[1])));
+    const incoming = new Map(images.map(image => [image.reference.id, image]));
+    const edits = [], definitions = [];
+    const documentBlocks = blocks(text, marked);
+    const protectedRanges = [...codeRanges(text, marked), ...documentBlocks.filter(block => block.token.type === 'html')];
+    const spans = inlineTokens(text, marked, 0, marked.lexer(text).links);
+    for (const [oldId, image] of incoming) {
+      let id = oldId, number = 1;
+      if (existing[id]?.href !== image.url) while (reserved.has(id)) id = oldId + '-' + ++number;
+      reserved.add(id);
+      const block = documentBlocks.find(block => block.from === image.reference.from);
+      edits.push({ from: block.from, to: block.to, text: '' });
+      if (id !== oldId) {
+        for (const span of spans) {
+          if (!['image', 'link'].includes(span.token.type) || protectedRanges.some(range => range.from <= span.from && range.to > span.from)) continue;
+          const match = span.token.raw.match(/\]\[([^\]\n]*)\]$/);
+          const key = match ? referenceKey(match[1] || span.token.text)
+            : /^!?\[[^\]\n]+\]$/.test(span.token.raw) ? referenceKey(span.token.text) : '';
+          if (key !== oldId) continue;
+          const raw = match ? span.token.raw.slice(0, match.index + 1) : span.token.raw;
+          edits.push({ from: span.from, to: span.to, text: `${raw}[${id}]` });
+        }
+      }
+      const title = image.reference.title ? ` "${image.reference.title.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : '';
+      if (existing[id]?.href !== image.url) definitions.push(`[${id}]:\n<${image.url}>${title}`);
+    }
+    const body = apply(text, finish(text, [{ anchor: 0, head: 0 }], edits)).replace(/\n+$/, '');
+    const plan = insertion(source, selections, body);
+    if (definitions.length) {
+      const before = apply(source, plan);
+      const suffix = '\n'.repeat(Math.max(0, 2 - before.match(/\n*$/)[0].length)) + definitions.join('\n\n') + '\n';
+      const last = plan.edits.find(edit => edit.to === source.length);
+      if (last) last.text += suffix;
+      else plan.edits.push({ from: source.length, to: source.length, text: suffix });
+    }
+    const result = apply(source, plan);
+    if (definitions.some(definition => {
+      const id = definition.match(/^\[([^\]]+)\]/)[1];
+      return !marked.lexer(result).links[id];
+    })) throw new Error('Close any unfinished code block or comment before pasting an embedded image.');
+    return plan;
+  }
+
+  function embeddedImages(source, marked) {
+    if (!/data:image\//i.test(source)) return [];
+    const references = imageReferences(source, marked);
+    const images = references.filter(image => image.standalone && embeddedDestination(image.url));
+    // Only top level image lines qualify. Code and inline prose stay visible.
+    for (const block of blocks(source, marked)) {
+      if (block.token.type === 'def' && embeddedDestination(block.token.href)
+        && !references.some(image => image.reference.from === block.from)) {
+        const raw = block.token.raw.replace(/\n+$/, '');
+        if (/^ {0,3}\[[^\]\n]+\]:\n<data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/]+={0,2}>$/i.test(raw)) {
+          const startLine = source.slice(0, block.from).split('\n').length;
+          images.push({ from: block.from, to: block.from + raw.length, startLine, endLine: startLine + 1,
+            label: block.token.tag, url: block.token.href, orphan: true,
+            reference: { id: block.token.tag, from: block.from, to: block.from + raw.length, startLine, endLine: startLine + 1 } });
+        }
+      }
+      if (block.token.type !== 'paragraph') continue;
+      for (const span of inlineTokens(block.token.raw, marked, block.from)) {
+        if (span.token.type !== 'image' || !/^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/]+={0,2}$/i.test(span.token.href)) continue;
+        const first = source.lastIndexOf('\n', span.from - 1) + 1;
+        const next = source.indexOf('\n', span.to);
+        if (!/^ {0,3}$/.test(source.slice(first, span.from))
+          || !/^[ \t]*$/.test(source.slice(span.to, next < 0 ? source.length : next))) continue;
+        const rows = span.token.raw.split('\n');
+        if (rows.length !== 1 && (rows.length !== 3 || !/^!\[.*\]\($/.test(rows[0])
+          || !/^<data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/]+={0,2}>$/i.test(rows[1]) || rows[2] !== ')')) continue;
+        const startLine = source.slice(0, first).split('\n').length;
+        images.push({ from: span.from, to: span.to, startLine, endLine: startLine + rows.length - 1,
+          label: span.token.text, url: span.token.href });
+      }
+    }
+    return images;
   }
 
   function codeBlockTarget(source, selections, marked) {
@@ -433,7 +642,7 @@
   }
 
   function alignment(source, selections, value, marked) {
-    const selected = blocks(source, marked).filter(block => block.token.type !== 'space' && selections.some(selection => {
+    const selected = blocks(source, marked).filter(block => !['space', 'def'].includes(block.token.type) && selections.some(selection => {
       const start = Math.min(selection.anchor, selection.head);
       const end = Math.max(selection.anchor, selection.head);
       return start === end ? block.from <= start && block.to > start : block.from < end && block.to > start;
@@ -560,5 +769,5 @@
 
   return { install, alignmentToken, blocks, inlineTokens, inline, lines, insertion, alignment, lineBreak, pageBreak,
     clear, apply, finish, mapOffset, escapeText, codePair, selectedLines, codeRanges,
-    codeFence, linkTarget, link, codeBlockTarget, codeBlock, table, codeContains };
+    codeFence, linkTarget, link, codeBlockTarget, codeBlock, table, codeContains, embeddedImages, imageReferences, portableImages, pasteImages };
 });

@@ -320,6 +320,10 @@ class PrintHandler {
     const mathJaxScriptTag = exportAssets.getMathJaxScriptTag({ mode: 'pdf' });
     const mermaidFactoryScript = this.getMermaidFactory().toString();
     const mathJaxConfigScript = this.getMathJaxConfig().getConfigScript();
+    if (typeof window.MarkTideCreateImageFallback !== 'function') {
+      throw new Error('Shared image fallback is required for PDF export.');
+    }
+    const imageFallbackFactory = window.MarkTideCreateImageFallback.toString();
 
     // Create a hidden iframe for printing
     const printFrame = document.createElement('iframe');
@@ -351,6 +355,11 @@ class PrintHandler {
   </article>
   
   ${mermaidScriptTag}
+  <script>
+    window.MarkTideCreateImageFallback = ${imageFallbackFactory};
+    window.MarkTideImageFallback = window.MarkTideCreateImageFallback(window, {rootSelector: '.markdown-body'});
+    window.MarkTideImageFallback.init();
+  </script>
   <script>
     window.MarkTideCreateMermaidShared = ${mermaidFactoryScript};
     window.MarkTideMermaidShared = window.MarkTideCreateMermaidShared(window);

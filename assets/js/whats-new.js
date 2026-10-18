@@ -5,32 +5,32 @@
   'use strict';
 
   const STORAGE_KEY = 'marktide-whats-new-dismissed';
-  const CURRENT_VERSION = 'v1.8.6';
+  const CURRENT_VERSION = 'v1.8.7';
 
   const RELEASE = {
     version: CURRENT_VERSION,
-    tagline: 'Write and format documents with useful controls close at hand.',
-    headline: 'A working formatting toolbar',
+    tagline: 'Work more comfortably with images and fresh HTML exports.',
+    headline: 'Better image handling and exports',
     highlights: [
       {
         icon: 'bi-list-ul',
-        title: 'Formatting controls',
-        text: 'Apply headings, emphasis, lists and alignment from the compact toolbar.'
+        title: 'Image loading',
+        text: 'Read clear fallback messages when an image cannot load.'
       },
       {
         icon: 'bi-signpost',
-        title: 'Insertion tools',
-        text: 'Insert links, images, code blocks and tables using focused controls.'
+        title: 'Folded images',
+        text: 'Keep embedded image sources folded while editing.'
       },
       {
         icon: 'bi-pin-angle',
-        title: 'Keyboard commands',
-        text: 'Use shared commands and shortcuts while keeping your selection.'
+        title: 'Prepared HTML exports',
+        text: 'Export shared document styles and controls using prepared assets.'
       },
       {
         icon: 'bi-mouse',
-        title: 'Print page breaks',
-        text: 'Add explicit page breaks while keeping Preview and export content structured.'
+        title: 'Image consistency',
+        text: 'Open standalone images with empty alt text and render consecutive images consistently.'
       }
     ]
   };

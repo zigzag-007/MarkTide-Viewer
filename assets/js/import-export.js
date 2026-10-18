@@ -156,6 +156,74 @@ function marktideExportOutlineScript() {
   `;
 }
 
+function marktideExportImageFallbackScript() {
+  if (typeof window.MarkTideCreateImageFallback !== 'function') {
+    throw new Error('Shared image fallback is required for HTML export.');
+  }
+  return `window.MarkTideCreateImageFallback = ${window.MarkTideCreateImageFallback.toString()};
+    window.MarkTideImageFallback = window.MarkTideCreateImageFallback(window, {rootSelector: '.markdown-body'});
+    window.MarkTideImageFallback.init();`;
+}
+
+function marktideExportMermaidBootScript() {
+  return `window.MarkTideMermaidRenderPromise = window.MarkTideMermaidShared.renderDiagrams(document, { mode: 'html' })
+    .catch((e) => console.warn("Mermaid rendering failed:", e))
+    .finally(() => window.MarkTideMermaidToolbar.enhance(document));`;
+}
+
+function marktideReadableHTMLAssets() {
+  return {
+    styles: marktideRequireMarkdownStyles().getStandaloneStyles({ mode: 'html' }),
+    scripts: {
+      imageFallback: marktideExportImageFallbackScript(),
+      mermaidShared: marktideExportMermaidSharedScript(),
+      mermaidToolbar: marktideExportMermaidToolbarScript(),
+      mermaidBoot: marktideExportMermaidBootScript(),
+      mathJax: marktideExportMathJaxConfigScript(),
+      codeCopy: marktideExportCodeCopyScript(),
+      codeWrap: marktideExportCodeWrapScript(),
+      tableScroll: marktideExportTableScrollScript(),
+      backToTop: marktideExportBackToTopScript(),
+      outline: marktideExportOutlineScript(),
+    },
+  };
+}
+
+let marktidePreparedHTMLPromise = null;
+async function marktideGetHTMLAssets() {
+  try {
+    if (!marktidePreparedHTMLPromise) marktidePreparedHTMLPromise = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        const response = await fetch('assets/generated/html-export.json', {
+          signal: controller.signal, credentials: 'same-origin', cache: 'no-cache',
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const assets = await response.json();
+        const names = ['imageFallback', 'imageViewer', 'mermaidShared', 'mermaidToolbar', 'mermaidBoot',
+          'mathJax', 'codeCopy', 'codeWrap', 'tableScroll', 'backToTop', 'outline'];
+        if (assets.schema !== 1 || typeof assets.styles !== 'string' || !assets.styles.trim()
+          || /<\/style/i.test(assets.styles) || names.some(name => typeof assets.scripts?.[name] !== 'string'
+            || !assets.scripts[name].trim() || /<\/script/i.test(assets.scripts[name]))) {
+          throw new Error('Invalid prepared export asset bundle');
+        }
+        return assets;
+      } finally { clearTimeout(timeout); }
+    })();
+    return await marktidePreparedHTMLPromise;
+  } catch (error) {
+    marktidePreparedHTMLPromise = null;
+    console.warn('Prepared HTML export assets unavailable. Exporting readable shared code instead.', error);
+    return marktideReadableHTMLAssets();
+  }
+}
+
+function marktideInlineExportScript(source) {
+  // Keep a literal closing tag inside code from ending the HTML script element.
+  return `<script>${source.replace(/<\/script/gi, '<\\/script')}<\/script>`;
+}
+
 class ImportExportManager {
   constructor() {
     this.fileInput = null;
@@ -163,25 +231,6 @@ class ImportExportManager {
     this.closeDropzoneBtn = null;
     this.markdownEditor = null;
     this.editorPane = null;
-  }
-
-  // CSS and JavaScript minification utilities
-  minifyCSS(css) {
-    return css
-      // Remove comments
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      // Remove excess whitespace and newlines
-      .replace(/\s+/g, ' ')
-      // Remove spaces around certain characters
-      .replace(/\s*([{}:;,>~])\s*/g, '$1')
-      // Remove trailing semicolons before closing braces
-      .replace(/;}/g, '}')
-      // Remove leading/trailing whitespace
-      .trim();
-  }
-
-  minifyJS(js) {
-    return js.trim();
   }
 
   // SINGLE SOURCE OF TRUTH: plain text conversion used by both copy-as-text and export-as-txt
@@ -719,16 +768,15 @@ class ImportExportManager {
     // Use the enhanced renderer for HTML export
     const html = window.MarkTideRenderer.parseMarkdown(markdown, { renderer: exportRenderer });
     const renderedHtml = window.MarkTideRenderer.prepareRenderedHtml(html, { mode: 'html' });
-    const images = await window.MarkTideImageViewerAssets.prepareExport(renderedHtml);
+    const exportCode = await marktideGetHTMLAssets();
+    const images = await window.MarkTideImageViewerAssets.prepareExport(renderedHtml, {
+      viewerScript: exportCode.scripts.imageViewer,
+    });
     
     // Get current theme
     const currentTheme = document.documentElement.getAttribute("data-theme");
     const isDarkMode = currentTheme === "dark";
     
-    // Shared Markdown document styles used by preview, HTML export, and PDF export.
-    const themeStyles = marktideRequireMarkdownStyles().getStandaloneStyles({
-      mode: 'html'
-    });
     // Choose appropriate highlight.js theme
     if (!window.MarktideHighlightTheme) {
       throw new Error('Shared highlight theme helper is required for HTML export.');
@@ -739,7 +787,6 @@ class ImportExportManager {
     const filename = this.generateSmartFilename(markdown, '.html');
     const documentTitle = this.generateSmartFilename(markdown, '');
     
-    const minifiedStyles = this.minifyCSS(themeStyles);
     const exportAssetLinks = marktideRequireExportAssets();
     const fontLinks = exportAssetLinks.getFontLinks({ mode: 'html' });
     const commonStylesheetLinks = exportAssetLinks.getCommonStylesheetLinks({
@@ -759,7 +806,7 @@ class ImportExportManager {
     ${fontLinks}
     ${commonStylesheetLinks}
     <link rel="stylesheet" href="${highlightTheme}">
-    <style>${minifiedStyles}</style>
+    <style>${exportCode.styles}</style>
 </head>
 <body class="marktide-html-document">
     <main class="marktide-html-reading-area">
@@ -767,23 +814,20 @@ class ImportExportManager {
         ${images.html}
     </article>
     </main>
+    ${marktideInlineExportScript(exportCode.scripts.imageFallback)}
     ${images.script}
     
     ${mermaidScript}
-    <script>${this.minifyJS(marktideExportMermaidSharedScript())}</script>
-    <script>${this.minifyJS(marktideExportMermaidToolbarScript())}</script>
-    <script>${this.minifyJS(`
-        window.MarkTideMermaidRenderPromise = window.MarkTideMermaidShared.renderDiagrams(document, { mode: 'html' })
-            .catch((e) => console.warn("Mermaid rendering failed:", e))
-            .finally(() => window.MarkTideMermaidToolbar.enhance(document));
-    `)}</script>
-    <script>${this.minifyJS(marktideExportMathJaxConfigScript())}</script>
+    ${marktideInlineExportScript(exportCode.scripts.mermaidShared)}
+    ${marktideInlineExportScript(exportCode.scripts.mermaidToolbar)}
+    ${marktideInlineExportScript(exportCode.scripts.mermaidBoot)}
+    ${marktideInlineExportScript(exportCode.scripts.mathJax)}
     ${mathJaxScript}
-    <script>${this.minifyJS(marktideExportCodeCopyScript())}</script>
-    <script>${this.minifyJS(marktideExportCodeWrapScript())}</script>
-    <script>${this.minifyJS(marktideExportTableScrollScript())}</script>
-    <script>${this.minifyJS(marktideExportBackToTopScript())}</script>
-    <script>${this.minifyJS(marktideExportOutlineScript())}</script>
+    ${marktideInlineExportScript(exportCode.scripts.codeCopy)}
+    ${marktideInlineExportScript(exportCode.scripts.codeWrap)}
+    ${marktideInlineExportScript(exportCode.scripts.tableScroll)}
+    ${marktideInlineExportScript(exportCode.scripts.backToTop)}
+    ${marktideInlineExportScript(exportCode.scripts.outline)}
 </body>
 </html>`;
     

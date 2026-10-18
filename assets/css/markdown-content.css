@@ -279,6 +279,47 @@
     overflow-wrap: anywhere;
   }
 
+  .markdown-body img.marktide-image-failed,
+  .markdown-body .marktide-failed-caption { display: none !important; }
+  .markdown-body .marktide-image-error {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 10px;
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: 12px 14px;
+    margin: 8px 0;
+    border-left: 2px solid #be5555;
+    border-radius: 4px;
+    background: color-mix(in srgb, #c94b4b 10%, var(--markdown-bg));
+    color: var(--markdown-text-color);
+    font-size: 0.875em;
+    line-height: 1.5;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .markdown-body .marktide-image-error strong { display: block; margin-bottom: 3px; }
+  .markdown-body .marktide-image-error > span > span { display: block; }
+  .markdown-body .marktide-image-error-icon {
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    margin-top: 3px;
+    border-radius: 50%;
+    background: #be5555;
+    color: white;
+    font: bold 11px/1 Arial, sans-serif;
+  }
+  @media print {
+    .markdown-body .marktide-image-error {
+      background: #f8eeee;
+      color: #333;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
+
   .markdown-body img[src*="img.shields.io"] {
     display: block;
     width: fit-content;

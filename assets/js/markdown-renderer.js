@@ -510,6 +510,30 @@ class MarkdownRenderer {
     return this.applyMarkdownExtensions(html, extensionContext, options);
   }
 
+  prepareImageParagraphs(wrapper) {
+    wrapper.querySelectorAll('p').forEach((paragraph) => {
+      const nodes = Array.from(paragraph.childNodes);
+      const images = nodes.filter((node) => node.nodeName === 'IMG');
+      if (images.length < 2 || !nodes.every((node) => node.nodeName === 'IMG'
+        || node.nodeName === 'BR' || node.nodeType === 8
+        || (node.nodeType === 3 && !node.textContent.trim()))) return;
+
+      // Only separate image lines. Images written on one line stay inline.
+      const starts = images.map((image) => nodes.indexOf(image));
+      if (!starts.slice(1).every((start, index) => nodes.slice(starts[index] + 1, start)
+        .some((node) => node.nodeName === 'BR' || (node.nodeType === 3 && /\n/.test(node.textContent))))) return;
+
+      const fragment = document.createDocumentFragment();
+      images.forEach((image, index) => {
+        const block = paragraph.cloneNode(false);
+        if (index) block.removeAttribute('id');
+        block.appendChild(image);
+        fragment.appendChild(block);
+      });
+      paragraph.replaceWith(fragment);
+    });
+  }
+
   prepareImageCaptions(wrapper) {
     const normalizeText = (text) => String(text || '').replace(/\s+/g, ' ').trim();
     const isVisible = (element) => {
@@ -538,6 +562,7 @@ class MarkdownRenderer {
       const block = parent === wrapper ? image : parent;
       const hasCaption = (neighbor) => {
         if (!isVisible(neighbor) || neighbor.tagName === 'BLOCKQUOTE') return false;
+        if (neighbor.matches('.marktide-image-figure') && neighbor.querySelector('img')) return false;
         const text = normalizeText(neighbor.textContent);
         if (!text) return false;
         const figureLabel = alt.match(/^(?:figure|fig\.?)\s+\d+(?:[.\-]\d+)*/i);
@@ -565,6 +590,7 @@ class MarkdownRenderer {
       figure.classList.add('marktide-image-figure');
       const caption = document.createElement('figcaption');
       caption.className = 'marktide-image-caption';
+      caption.setAttribute('data-marktide-generated-caption', '');
       // Alt text stays text, never markup, even after sanitizing the image.
       caption.textContent = alt;
       figure.appendChild(caption);
@@ -726,6 +752,8 @@ class MarkdownRenderer {
     if (window.MarkTideUtils && window.MarkTideUtils.processEmojis) {
       window.MarkTideUtils.processEmojis(wrapper);
     }
+
+    this.prepareImageParagraphs(wrapper);
 
     // Keep badges and inline images in place. Only resize standalone images.
     wrapper.querySelectorAll('img').forEach((image) => {

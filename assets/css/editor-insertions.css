@@ -17,3 +17,11 @@
 .editor-insertion-table label { grid-template-columns: 1fr 80px; align-items: center; gap: 16px; }
 .editor-insertion-hint { margin: 12px 0 0; font-size: 12px; color: color-mix(in srgb, var(--text-color) 70%, var(--editor-bg)); }
 @media (pointer: coarse) { .editor-insertion-dialog input, .editor-insertion-actions button { min-height: 44px; } }
+.embedded-image-controls { display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: 38px; padding: 3px 8px; color: var(--text-color); font: 12px/1.4 system-ui, sans-serif; }
+.embedded-image-controls > span { min-width: 0; max-width: 40%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.embedded-image-controls button { flex: 0 0 auto; min-height: 30px; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--text-color) 20%, var(--button-bg)); border-radius: 5px; background: var(--button-bg); color: var(--text-color); font: inherit; white-space: nowrap; transition: background-color 120ms ease, color 120ms ease; }
+.embedded-image-controls button:disabled:hover { background-color: var(--button-bg) !important; border-radius: 5px; box-shadow: none; backdrop-filter: none; }
+.embedded-image-controls button:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.embedded-image-controls button:disabled { opacity: .5; cursor: default; }
+@media (pointer: coarse) { .embedded-image-controls { height: 50px; } .embedded-image-controls button { min-height: 44px; padding-inline: 12px; } }
+@media (prefers-reduced-motion: reduce) { .embedded-image-controls button { transition: none; } }

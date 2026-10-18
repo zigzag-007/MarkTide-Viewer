@@ -22,19 +22,23 @@
     });
   }
 
-  async function getBundle() {
+  function getAdapterScript() {
+    return `window.MarkTideCreateImageViewer = ${win.MarkTideCreateImageViewer.toString()};
+      window.MarkTideImageViewer = window.MarkTideCreateImageViewer(window, {rootSelector: '.markdown-body'});
+      window.MarkTideImageViewer.init();`;
+  }
+
+  async function getBundle(preparedScript) {
+    if (preparedScript) return `<script>${preparedScript}<\/script>`;
     if (!bundle) bundle = Promise.all([
       request(vendor + 'photoswipe.umd.min.js').then(blob => blob.text()),
       request('assets/vendor/licenses/photoswipe-5.4.4.LICENSE').then(blob => blob.text()),
     ]).catch(error => { bundle = null; throw error; });
     const [source, license] = await bundle;
-    const adapter = `window.MarkTideCreateImageViewer = ${win.MarkTideCreateImageViewer.toString()};
-      window.MarkTideImageViewer = window.MarkTideCreateImageViewer(window, {rootSelector: '.markdown-body'});
-      window.MarkTideImageViewer.init();`;
-    return `<script>/* ${license} */\n${source}\n${adapter}`.replace(/<\/script/gi, '<\\/script') + '<\/script>';
+    return `<script>/* ${license} */\n${source}\n${getAdapterScript()}`.replace(/<\/script/gi, '<\\/script') + '<\/script>';
   }
 
-  async function prepareExport(html) {
+  async function prepareExport(html, options = {}) {
     const wrapper = document.createElement('div');
     wrapper.innerHTML = html;
     const cache = new Map();
@@ -50,12 +54,14 @@
     }
     await Promise.all(Array.from(wrapper.querySelectorAll('img'), async image => {
       const source = image.getAttribute('src');
+      if (source) image.setAttribute('data-marktide-image-source', source);
       if (source) {
         const embedded = await embed(source);
         // Badge CSS identifies its authored src. Keep it while loading offline bytes.
         if (source.includes('img.shields.io') && embedded.startsWith('data:')) {
           image.setAttribute('srcset', embedded + ' 1x');
         } else image.setAttribute('src', embedded);
+        image.setAttribute('data-marktide-image-export-src', image.getAttribute('src'));
       }
       // Keep responsive candidates where they are ordinary URL/descriptor pairs.
       const srcset = image.getAttribute('srcset');
@@ -68,8 +74,8 @@
       }
     }));
     if (failed.size) console.warn('Some exported images could not be embedded for offline viewing:', [...failed]);
-    return { html: wrapper.innerHTML, script: await getBundle() };
+    return { html: wrapper.innerHTML, script: await getBundle(options.viewerScript) };
   }
 
-  win.MarkTideImageViewerAssets = { prepareExport };
+  win.MarkTideImageViewerAssets = { prepareExport, getAdapterScript };
 })(window);

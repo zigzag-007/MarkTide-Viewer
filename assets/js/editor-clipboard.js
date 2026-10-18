@@ -135,7 +135,9 @@
     const rich = Boolean(data.html && !plain && !inCode(ctx));
     const text = rich ? convert(data.html) || data.text : data.text;
     if (!text) throw new Error('No supported text is available. Image only paste is not supported.');
-    return editing.insertion(ctx.source, ctx.offsets, text.replace(/\r\n?/g, '\n'), rich);
+    const normalized = text.replace(/\r\n?/g, '\n');
+    return !plain && !inCode(ctx) ? editing.pasteImages(ctx.source, rich ? ctx.offsets.slice(0, 1) : ctx.offsets, normalized, win.marked)
+      : editing.insertion(ctx.source, ctx.offsets, normalized, rich);
   }
 
   async function read(plain) {
@@ -174,15 +176,12 @@
     });
   }
 
-  async function copy(ctx) {
+  function copyPlan(ctx) {
     const targets = copyTargets(ctx);
     const allLines = ctx.offsets.every(selection => selection.anchor === selection.head);
     const copied = allLines ? targets.filter((target, index) => targets.findIndex(other => other.from === target.from && other.to === target.to) === index) : targets;
-    const text = copied.map(target => target.text).join(allLines ? '' : '\n');
+    const text = editing.portableImages(ctx.source, copied, copied.map(target => target.text).join(allLines ? '' : '\n'), win.marked);
     if (!text) throw new Error('Select text to copy.');
-    if (!win.navigator.clipboard?.writeText) throw new Error('Clipboard writing is unavailable. Use the keyboard copy or cut shortcut.');
-    try { await win.navigator.clipboard.writeText(text); }
-    catch { throw new Error('Clipboard writing failed. No text was removed. Use the keyboard copy or cut shortcut.'); }
     const ranges = targets.map((target, index) => ({ from: target.from - (ctx.offsets[index].anchor === ctx.offsets[index].head
       && ctx.selections[index].positionLineNumber === ctx.model.getLineCount() && target.from > 0 ? 1 : 0), to: target.to, text: '' }))
       .sort((a, b) => a.from - b.from);
@@ -192,8 +191,19 @@
       if (previous && range.from <= previous.to) previous.to = Math.max(previous.to, range.to);
       else edits.push(range);
     }
-    return editing.finish(ctx.source, ctx.offsets, edits);
+    const plan = editing.finish(ctx.source, ctx.offsets, edits);
+    plan.clipboardText = text;
+    plan.portableImages = text !== copied.map(target => target.text).join(allLines ? '' : '\n');
+    return plan;
   }
 
-  win.MarkTideEditorClipboard = { convert, pastePlan, read, copy, inCode };
+  async function copy(ctx) {
+    const plan = copyPlan(ctx);
+    if (!win.navigator.clipboard?.writeText) throw new Error('Clipboard writing is unavailable. Use the keyboard copy or cut shortcut.');
+    try { await win.navigator.clipboard.writeText(plan.clipboardText); }
+    catch { throw new Error('Clipboard writing failed. No text was removed. Use the keyboard copy or cut shortcut.'); }
+    return plan;
+  }
+
+  win.MarkTideEditorClipboard = { convert, pastePlan, read, copyPlan, copy, inCode };
 })(window);

@@ -240,6 +240,7 @@ function createHtmlExportHarness() {
   context.window.MarkTideCreateTableScrollController = function createTableScrollController() {};
   context.window.MarkTideCreateBackToTopController = function createBackToTopController() {};
   context.window.MarkTideCreateOutlineController = function createOutlineController() {};
+  context.window.MarkTideCreateImageFallback = function createImageFallback() {};
   context.window.MarkTideImageViewerAssets = {
     async prepareExport(html) { return { html, script: '' }; },
   };
@@ -357,6 +358,7 @@ function createPdfExportHarness() {
     },
   };
   context.window.MarkTideCreateMermaidShared = function createMermaidShared() {};
+  context.window.MarkTideCreateImageFallback = function createImageFallback() {};
   context.window.MarkTideMathJax = {
     getConfigScript() {
       return 'window.MathJax = {};';

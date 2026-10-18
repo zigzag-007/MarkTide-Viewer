@@ -38,3 +38,45 @@ test('image viewer ownership is shared and does not enter PDF', () => {
   assert.doesNotMatch(read('assets/js/print-handler.js') + read('assets/js/print-styles.js'), /PhotoSwipe|image-viewer/);
   assert.match(read('assets/css/image-viewer.css'), /@media print[\s\S]*display: none !important/);
 });
+
+test('standalone images with empty alt text get viewer controls, decorations do not', () => {
+  const images = [];
+  const root = { parentElement: null, contains: image => images.includes(image),
+    querySelectorAll: () => images, addEventListener() {}, removeEventListener() {} };
+  function image(alt, excluded = false) {
+    const attributes = new Map([['alt', alt], ['src', 'data:image/png;base64,YQ==']]);
+    const classes = new Set();
+    const parent = { tagName: 'P', parentElement: root, style: {}, childNodes: [] };
+    const item = { alt, parentElement: parent, style: {}, complete: true,
+      naturalWidth: 800, naturalHeight: 600, src: attributes.get('src'),
+      closest: selector => selector.startsWith('a,') && excluded ? parent : null,
+      matches: () => false, getClientRects: () => [{}],
+      hasAttribute: key => attributes.has(key), getAttribute: key => attributes.get(key) ?? null,
+      setAttribute: (key, value) => attributes.set(key, value), removeAttribute: key => attributes.delete(key),
+      classList: { contains: key => classes.has(key), add: key => classes.add(key), remove: key => classes.delete(key) } };
+    parent.childNodes = [item];
+    images.push(item);
+    return item;
+  }
+  const imported = image('');
+  const captioned = image('Figure 1');
+  const decoration = image('', true);
+  const icon = image('logo');
+  const window = { URL, location: { origin: 'https://example.com', protocol: 'https:' },
+    document: { baseURI: 'https://example.com/', readyState: 'loading',
+      querySelector: () => root, addEventListener() {}, removeEventListener() {} },
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+    PhotoSwipe: function () {}, addEventListener() {}, removeEventListener() {},
+    MutationObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class { observe() {} disconnect() {} } };
+  vm.runInNewContext(read('assets/js/image-viewer.js'), { window });
+  const viewer = window.MarkTideCreateImageViewer(window);
+  viewer.init();
+  assert.equal(imported.getAttribute('role'), 'button');
+  assert.equal(imported.getAttribute('aria-label'), 'Open image: Document image');
+  assert.equal(captioned.getAttribute('role'), 'button');
+  assert.equal(decoration.getAttribute('role'), null);
+  assert.equal(icon.getAttribute('role'), null);
+  viewer.destroy();
+  assert.equal(imported.getAttribute('role'), null);
+});

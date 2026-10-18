@@ -126,7 +126,7 @@
         reader.onerror = () => finish(null, new Error('This image could not be read.'));
         reader.onload = () => {
           // Decode before embedding so a renamed or damaged file is not inserted.
-          image.onload = () => finish(String(reader.result));
+          image.onload = () => finish({ url: String(reader.result), filename: file.name });
           image.onerror = () => finish(null, new Error('This image format could not be opened. Choose another image.'));
           image.src = String(reader.result);
         };
@@ -148,8 +148,13 @@
     const target = editing.linkTarget(ctx.source, ctx.offsets, win.marked, true);
     return ask(ctx, 'Insert image', [
       { id: 'label', label: 'Alternative text', value: target.label, placeholder: 'Figure 1: Describe the image' },
-      { id: 'url', label: 'Image URL', value: embedded || target.url, placeholder: 'https://example.com/image.png', required: true },
-    ], fields => editing.link(ctx.source, ctx.offsets, target, fields.label, destination(fields.url, true), true), 'image');
+      { id: 'url', label: 'Image URL', value: embedded?.url || target.url, placeholder: 'https://example.com/image.png', required: true },
+    ], fields => {
+      const plan = editing.link(ctx.source, ctx.offsets, target, fields.label, destination(fields.url, true), true,
+        { marked: win.marked, filename: embedded?.filename });
+      plan.imageFilename = embedded?.filename;
+      return plan;
+    }, 'image');
   }
 
   async function codeBlock(ctx) {

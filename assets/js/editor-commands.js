@@ -198,7 +198,7 @@
     register(id, label, { key, shortcut: key ? `Ctrl+${key}` : '', macShortcut: key ? `Cmd+${key}` : '',
       execute: ctx => apply(ctx, editing.alignment(ctx.source, ctx.offsets, value, win.marked)),
       state: ctx => {
-        const states = ctx.blocks().filter(block => block.token.type !== 'space' && ctx.offsets.some(selection => {
+        const states = ctx.blocks().filter(block => !['space', 'def'].includes(block.token.type) && ctx.offsets.some(selection => {
           const from = Math.min(selection.anchor, selection.head), to = Math.max(selection.anchor, selection.head);
           return from === to ? block.from <= from && block.to > from : block.from < to && block.to > from;
         })).map(block => block.token.alignment || 'left');
@@ -213,7 +213,10 @@
     register(id, label, { key: id === 'link' ? 'K' : undefined, shortcut: id === 'link' ? 'Ctrl+K' : '',
       macShortcut: id === 'link' ? 'Cmd+K' : '', execute: async (ctx, payload) => {
         const plan = await win.MarkTideInsertionTools[handler](ctx, payload);
-        if (plan) apply(ctx, plan);
+        if (plan) {
+          apply(ctx, plan);
+          if (id === 'image') await win.MarkTideEmbeddedImages?.refresh(plan.imageFilename, plan.imageReference);
+        }
       } });
   }
   for (const [id, label, key] of [['copy', 'Copy', 'C'], ['cut', 'Cut', 'X']]) {
@@ -267,6 +270,7 @@
       styles.querySelector('span').textContent = level && win.innerWidth < 1280 ? `H${level}` : label;
       styles.dataset.ribbonTip = `Styles · ${label}`;
     }
+    doc.dispatchEvent(new win.CustomEvent('marktide:commands-updated'));
   }
 
   function schedule() {
@@ -385,6 +389,19 @@
       event.stopImmediatePropagation();
       execute('paste', { text: event.clipboardData.getData('text/plain'), html: event.clipboardData.getData('text/html') });
     }, { ...options, capture: true });
+    for (const type of ['copy', 'cut']) doc.addEventListener(type, event => {
+      if (!editor?.hasTextFocus() || !event.clipboardData || !editor.getDomNode().contains(event.target)) return;
+      const ctx = context();
+      if (!ctx || type === 'cut' && editor.getOption(win.monaco.editor.EditorOption.readOnly)) return;
+      let plan;
+      try { plan = win.MarkTideEditorClipboard.copyPlan(ctx); }
+      catch { return; }
+      if (!plan.portableImages) return;
+      event.clipboardData.setData('text/plain', plan.clipboardText);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (type === 'cut') apply(ctx, plan);
+    }, { ...options, capture: true });
     viewObserver = new win.MutationObserver(schedule);
     viewObserver.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
     attach();
@@ -406,6 +423,7 @@
   }
 
   win.MarkTideCommands = { init, destroy, execute, schedule, ownsKey, ribbonKey, commands,
+    isAvailable: id => Boolean(commands.has(id) && !unavailable(commands.get(id), context())),
     byLabel: label => [...commands.values()].find(command => command.label === label) };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true });
   else init();

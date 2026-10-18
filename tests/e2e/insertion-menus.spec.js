@@ -6,7 +6,7 @@ const { monitorPageErrors } = require('../helpers/console-monitor');
 const { captureHtmlExport, capturePdfPreparation } = require('../helpers/export-capture');
 const review = process.env.MARKTIDE_INSERTION_REVIEW_DIR;
 const imageFile = path.resolve(__dirname, '../../assets/img/icon.jpg');
-const source = page => page.evaluate(() => window.MarkTideMonaco.getEditor().getValue());
+const source = page => page.evaluate(() => window.MarkTideMonaco.getEditor().getValue().replace(/\r\n/g, '\n'));
 const trigger = (page, name) => page.getByRole('button', { name, exact: true });
 
 async function setup(page, theme = 'light', width = 1081, height = 800) {
@@ -100,7 +100,7 @@ for (const theme of ['light', 'dark']) for (const width of [1081, 1920]) {
     await page.getByLabel('Alternative text', { exact: true }).fill('Figure 1: MarkTide');
     const embedded = await field.inputValue();
     await trigger(page, 'Insert').click();
-    await expect.poll(() => source(page)).toBe(`![Figure 1: MarkTide](<${embedded}>)`);
+    await expect.poll(() => source(page)).toBe(`![Figure 1: MarkTide][image-icon-jpg]\n\n\n\n[image-icon-jpg]:\n<${embedded}>\n`);
     const image = page.locator('#markdown-preview img');
     await expect(image).toHaveAttribute('alt', 'Figure 1: MarkTide');
     await expect.poll(() => image.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
@@ -188,8 +188,7 @@ for (const theme of ['light', 'dark']) {
     await (await pending).setFiles(imageFile);
     await expect(page.getByLabel('Image URL', { exact: true })).toHaveValue(/^data:image\/jpeg;base64,/);
     await trigger(page, 'Insert').click();
-    await trigger(page, 'Image').click();
-    await page.getByRole('menuitem', { name: 'Image from URL' }).click();
+    await trigger(page, 'Edit image').click();
     await expect(page.getByLabel('Image URL', { exact: true })).toHaveValue(/^data:image\/jpeg;base64,/);
     await page.getByLabel('Alternative text', { exact: true }).fill('Local image');
     await trigger(page, 'Insert').click();

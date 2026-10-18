@@ -5,6 +5,25 @@ const marked = require('../../assets/vendor/marked/marked.min');
 editing.install(marked);
 const selection = (anchor, head = anchor) => ({ anchor, head });
 
+test('bare URLs remain finite inline spans when planning an image insertion', () => {
+  const source = 'Reference: https://example.com/report';
+  const spans = editing.inlineTokens(source, marked);
+  assert.ok(spans.some(span => span.token.type === 'link'));
+  assert.ok(spans.length < 10);
+  assert.doesNotThrow(() => editing.linkTarget(source, [selection(0)], marked, true));
+});
+
+test('image insertion remains available with orphan definitions and bare URLs', () => {
+  const source = '\n\nReference: https://example.com/report\n\n[image-old]:\n<data:image/png;base64,YQ==>\n';
+  const target = editing.linkTarget(source, [selection(0)], marked, true);
+  assert.equal(target.from, 0);
+  const plan = editing.link(source, [selection(0)], target, '', 'data:image/png;base64,Yg==', true,
+    { marked, filename: 'new.png' });
+  const result = editing.apply(source, plan);
+  assert.ok(result.includes('[image-old]:'));
+  assert.ok(editing.imageReferences(result, marked).some(image => image.url.endsWith('Yg==')));
+});
+
 test('inline transforms retain reverse selections and toggle enclosing nested formatting', () => {
   const plan = editing.inline('one word', [selection(8, 4)], 'bold', marked);
   assert.equal(editing.apply('one word', plan), 'one **word**');
@@ -92,6 +111,22 @@ test('alignment toggles a uniform selection and applies to mixed blocks', () => 
   assert.deepEqual(left.edits, []);
 });
 
+test('new embedded images leave the cursor in a separate following paragraph', () => {
+  const url = 'data:image/png;base64,aGVsbG8=';
+  for (const source of ['', 'Robot', 'Robot\nAfter', 'Robot\n\nAfter', 'Robot\n\n\nAfter']) {
+    const selections = [selection(0, source.startsWith('Robot') ? 5 : 0)];
+    const target = editing.linkTarget(source, selections, marked, true);
+    const plan = editing.link(source, selections, target, 'Robot', url, true, { marked });
+    const result = editing.apply(source, plan);
+    const entry = '![Robot][image-1]';
+    assert.ok(result.startsWith(entry + '\n\n'));
+    assert.deepEqual(plan.selections, [selection(entry.length + 2)]);
+    if (source.includes('After')) assert.ok(result.includes('After\n\n[image-1]:'));
+    const typed = result.slice(0, plan.selections[0].head) + 'Continue typing' + result.slice(plan.selections[0].head);
+    assert.equal(editing.embeddedImages(typed, marked)[0].url, url);
+  }
+});
+
 test('highlight parses nested formatting and leaves escaped markers and code literal', () => {
   assert.ok(marked.parse('==a **bold** & b==').includes('<mark>a <strong>bold</strong> &amp; b</mark>'));
   assert.equal(marked.parseInline('`==literal==`'), '<code>==literal==</code>');
@@ -175,6 +210,44 @@ test('pure code block plans share safe fence logic and preserve existing content
   assert.ok(result.startsWith('\x60\x60\x60\x60javascript\n'));
   assert.equal(marked.lexer(result)[0].text, target.text);
   assert.throws(() => editing.codeBlock(source, selections, target, 'bad language'));
+});
+
+test('standalone embedded images keep unbroken data and inline images keep their shape', () => {
+  const url = 'data:image/png;base64,aGVsbG8=';
+  const original = 'Before\n\nRobot\n\nAfter';
+  const selections = [selection(8, 13)];
+  const target = editing.linkTarget(original, selections, marked, true);
+  const result = editing.apply(original, editing.link(original, selections, target, 'Robot', url, true, { marked }));
+  assert.equal(result, `Before\n\n![Robot][image-1]\n\n\n\nAfter\n\n[image-1]:\n<${url}>\n`);
+  const image = editing.embeddedImages(result, marked)[0];
+  assert.deepEqual([image.startLine, image.endLine, image.label, image.url], [3, 3, 'Robot', url]);
+  assert.equal(marked.lexer(result)[2].tokens[0].href, url);
+  for (const position of [image.from + 2, result.indexOf(url) + 5, image.to - 1]) {
+    assert.equal(editing.linkTarget(result, [selection(position)], marked, true).url, url);
+  }
+  const inline = `Some ![Robot](<${url}>) text`;
+  const inlineTarget = editing.linkTarget(inline, [selection(9)], marked, true);
+  assert.equal(editing.apply(inline, editing.link(inline, [selection(9)], inlineTarget, 'Next', url, true)),
+    `Some ![Next](<${url}>) text`);
+  assert.deepEqual(editing.embeddedImages(inline, marked), []);
+  for (const source of ['- item\n  Robot', '```md\nRobot\n```', '<div>\nRobot\n</div>']) {
+    const from = source.indexOf('Robot');
+    const selected = [selection(from, from + 5)];
+    const target = editing.linkTarget(source, selected, marked, true);
+    assert.equal(editing.apply(source, editing.link(source, selected, target, 'Robot', url, true)), source.replace('Robot', `![Robot](<${url}>)`));
+  }
+});
+
+test('image detection excludes code containers and leaves legacy source unchanged', () => {
+  const legacy = '![]( <data:image/png;base64,aGVsbG8=> )';
+  const modern = '![Robot](\n<data:image/png;base64,aGVsbG8=>\n)';
+  const source = legacy + '\n\n' + modern;
+  assert.deepEqual(editing.embeddedImages(source, marked).map(image => [image.startLine, image.endLine]), [[1, 1], [3, 5]]);
+  assert.equal(source, legacy + '\n\n' + modern);
+  for (const literal of ['```md\n' + modern + '\n```', '> ' + modern.replace(/\n/g, '\n> '),
+    '    ' + modern.replace(/\n/g, '\n    '), '`' + legacy + '`', '- ' + legacy,
+    '<div>\n' + modern + '\n</div>']) assert.deepEqual(editing.embeddedImages(literal, marked), []);
+  assert.deepEqual(editing.embeddedImages(modern.replace('aGVsbG8=', 'aGVs\nbG8='), marked), []);
 });
 
 test('pure table plans escape cell syntax and enforce limits', () => {

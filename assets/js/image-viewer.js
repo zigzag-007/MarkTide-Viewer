@@ -28,7 +28,6 @@
 
     function supported(image) {
       if (!root.contains(image) || image.closest('a, button, [role="presentation"], [aria-hidden="true"]')) return false;
-      if (image.hasAttribute('alt') && !image.alt.trim()) return false;
       if (/img\.shields\.io|badge/i.test(image.getAttribute('src') || '')
         || image.matches('.badge, .icon, .emoji') || /^(?:icon|logo)$/i.test(image.alt.trim())) return false;
       for (let node = image; node && node !== root; node = node.parentElement) {
@@ -78,7 +77,7 @@
 
     function open(image) {
       refresh();
-      if (viewer || !originals.has(image) || win.matchMedia('print').matches) return;
+      if (viewer || !originals.has(image) || !supported(image) || win.matchMedia('print').matches) return;
       const images = Array.from(root.querySelectorAll('img')).filter(supported);
       const dataSource = images.map(item => ({
         src: safeSource(item.currentSrc || item.src),

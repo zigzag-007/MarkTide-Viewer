@@ -10,6 +10,8 @@
     "test": "npm run test:quick",
     "test:quick": "npm run test:logic && playwright test preview.spec.js security.spec.js whats-new.spec.js local-assets.spec.js",
     "test:logic": "node --test logic/*.test.js",
+    "prepare:exports": "node prepare-html-export.js",
+    "check:exports": "node prepare-html-export.js --check",
     "test:browser": "playwright test",
     "test:preview": "playwright test e2e/preview.spec.js",
     "test:corpus": "node run-playwright.js e2e/fixture-preview.spec.js",
@@ -21,6 +23,8 @@
   },
   "devDependencies": {
     "acorn": "8.19.0",
+    "lightningcss": "1.33.0",
+    "terser": "5.51.2",
     "playwright": "1.62.1"
   }
 }
