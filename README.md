@@ -84,6 +84,8 @@ HTML export embeds shared styles, reading controls, the image viewer and readabl
 
 Bare angle bracket placeholders are preserved by the shared Markdown parser. The complete original placeholder report has focused Preview, fresh HTML and real PDF evidence on the v1.8.5 candidate. Full release validation and broader malformed HTML compatibility remain separate checks.
 
+Known limit: the duplicate code copy tooltip fix is not included in this candidate.
+
 ---
 
 ## ⚡ Quick Start
