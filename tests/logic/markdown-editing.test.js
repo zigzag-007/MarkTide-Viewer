@@ -10,7 +10,11 @@ test('bare URLs remain finite inline spans when planning an image insertion', ()
   const spans = editing.inlineTokens(source, marked);
   assert.ok(spans.some(span => span.token.type === 'link'));
   assert.ok(spans.length < 10);
-  assert.doesNotThrow(() => editing.linkTarget(source, [selection(0)], marked, true));
+  const target = editing.linkTarget(source, [selection(0)], marked, true);
+  const plan = editing.link(source, [selection(0)], target, 'New image', '/new.png', true);
+  const result = editing.apply(source, plan);
+  assert.ok(result.includes('![New image](</new.png>)'));
+  assert.ok(result.includes(source));
 });
 
 test('image insertion remains available with orphan definitions and bare URLs', () => {
