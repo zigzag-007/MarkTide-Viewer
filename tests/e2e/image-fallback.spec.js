@@ -22,7 +22,8 @@ async function setup(page, context) {
   await installStandaloneCdnMirror(context);
   await page.goto('/index.html');
   await waitForMarkTide(page);
-  await page.locator('#close-dropzone').click();
+  const closeDropzone = page.locator('#close-dropzone');
+  if (await closeDropzone.isVisible()) await closeDropzone.click();
   await renderMarkdown(page, source);
 }
 

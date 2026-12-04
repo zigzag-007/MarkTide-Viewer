@@ -130,7 +130,7 @@ for (const theme of ['light', 'dark']) for (const width of [1081, 1920]) {
 for (const theme of ['light', 'dark']) for (const width of [1081, 1920]) {
   test(`touch can edit a reference entry and inspect its source at ${width}px in ${theme}`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({ hasTouch: true, baseURL,
-      storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: 'marktide-whats-new-dismissed', value: 'v1.8.0' }] }] } });
+      storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: 'marktide-whats-new-dismissed', value: 'v1.8.7' }] }] } });
     const page = await context.newPage();
     try {
       await setup(page, theme, width);
