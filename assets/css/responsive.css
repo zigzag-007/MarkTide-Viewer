@@ -118,6 +118,10 @@
 
 /* ===== TABLET LAYOUT (769px - 1200px) ===== */
 /* Tablet displays - show hamburger menu */
+@media (max-width: 1200px) {
+  #dropzone { display: none !important; }
+}
+
 @media (max-width: 1200px) and (min-width: 769px) {
   .header-actions {
     display: none;

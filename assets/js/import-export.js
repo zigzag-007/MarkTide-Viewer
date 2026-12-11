@@ -797,7 +797,7 @@ class ImportExportManager {
     const mathJaxScript = exportAssetLinks.getMathJaxScriptTag({ mode: 'html' });
 
     const fullHTML = `<!DOCTYPE html>
-<html lang="en" data-theme="${currentTheme || 'light'}">
+<html lang="en" class="marktide-html-export" data-theme="${currentTheme || 'light'}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">

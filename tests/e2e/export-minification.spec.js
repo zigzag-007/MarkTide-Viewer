@@ -336,7 +336,7 @@ for (const theme of ['light', 'dark']) for (const width of [390, 768, 1081]) {
     test.setTimeout(90_000);
     const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width, height: 900 },
       permissions: ['clipboard-read', 'clipboard-write'], storageState: { cookies: [], origins: [{ origin: baseURL,
-        localStorage: [{ name: 'marktide-whats-new-dismissed', value: 'v1.8.7' }] }] } });
+        localStorage: [{ name: 'marktide-whats-new-dismissed', value: 'v1.8.8' }] }] } });
     try {
       const page = await context.newPage();
       await page.goto('/index.html');
@@ -372,7 +372,7 @@ for (const theme of ['light', 'dark']) for (const touch of [false, true]) {
     test.setTimeout(90_000);
     const context = await browser.newContext({ baseURL, hasTouch: touch, isMobile: touch, viewport: { width: 1081, height: 900 },
       storageState: { cookies: [], origins: [{ origin: baseURL,
-        localStorage: [{ name: 'marktide-whats-new-dismissed', value: 'v1.8.7' }] }] } });
+        localStorage: [{ name: 'marktide-whats-new-dismissed', value: 'v1.8.8' }] }] } });
     try {
       const page = await context.newPage();
       await page.goto('/index.html');

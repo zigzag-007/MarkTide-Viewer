@@ -350,6 +350,35 @@ for (const theme of ['dark','light']) test(`icon sizes follow available viewport
   expect(await page.locator('.ribbon-group').evaluateAll(groups=>groups.map(group=>group.getBoundingClientRect().width))).toEqual(widths);
 });
 
+for (const theme of ['dark', 'light']) test(`closing ribbon keeps its visible edge beside the panes in ${theme}`, async ({page}) => {
+  await setup(page, theme);
+  expect(await page.locator('.formatting-ribbon').evaluate(ribbon => getComputedStyle(ribbon).clipPath)).toBe('none');
+  const samples = page.evaluate(() => new Promise(resolve => {
+    const host = document.querySelector('.ribbon-host');
+    const ribbon = document.querySelector('.formatting-ribbon');
+    const height = ribbon.getBoundingClientRect().height;
+    const result = [];
+    function sample() {
+      const clip = getComputedStyle(ribbon).clipPath.match(/inset\(([^)]+)\)/);
+      const bottom = clip ? clip[1].split(/\s+/)[2] || '0' : '0';
+      const cut = bottom.endsWith('%') ? parseFloat(bottom) * height / 100 : parseFloat(bottom);
+      result.push({ space: host.getBoundingClientRect().height, visible: height - cut,
+        editor: document.querySelector('.editor-pane').getBoundingClientRect().top,
+        preview: document.querySelector('.preview-pane').getBoundingClientRect().top });
+      if (host.classList.contains('ribbon-folding')) requestAnimationFrame(sample);
+      else resolve(result);
+    }
+    document.querySelector('.ribbon-toggle').addEventListener('click', () => requestAnimationFrame(sample), { once: true });
+  }));
+  await page.getByRole('button', { name: 'Collapse formatting ribbon', exact: true }).click();
+  const frames = await samples;
+  expect(frames.some(frame => frame.space > 1 && frame.space < 93)).toBe(true);
+  for (const frame of frames) {
+    expect(Math.abs(frame.visible - frame.space)).toBeLessThan(1);
+    expect(Math.abs(frame.editor - frame.preview)).toBeLessThan(1);
+  }
+});
+
 test('folding moves editor, preview and rail together during the transition', async ({page}) => {
   await setup(page);
   await page.getByRole('button',{name:'Collapse formatting ribbon',exact:true}).click();
@@ -369,7 +398,8 @@ test('folding moves editor, preview and rail together during the transition', as
     if (!animation) return [];
     animation.pause();
     const result=[];
-    for (const time of [0,60,120,180]) {
+    const duration=animation.effect.getTiming().duration;
+    for (const time of [0,duration/3,duration*2/3,duration]) {
       animation.currentTime=time;
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const top=selector=>document.querySelector(selector).getBoundingClientRect().top;

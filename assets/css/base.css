@@ -210,6 +210,11 @@
     overflow: hidden;
   }
 
+  /* The hidden preview's Mermaid tooltip must not extend the page. */
+  body.editor-only-active > .mermaidTooltip {
+    display: none;
+  }
+
   /* In preview-only, let document scroll from the top (no clamping) */
   body.preview-only-active .content-container {
     height: auto;

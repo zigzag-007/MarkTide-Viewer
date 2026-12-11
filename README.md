@@ -75,6 +75,8 @@ MarkTide is a Markdown editor that processes documents in your browser, without 
 - Standalone image captions and PhotoSwipe image viewing in Preview and HTML
 - Shared Back to top and scrolling controls in Preview and HTML
 - Responsive table of contents and heading rail in the editor, Preview and fresh HTML
+- Collapsible Preview header with controls for small screens
+- Scroll past the last line to keep the end of a document in a comfortable writing position
 
 ### Export behaviour and limits
 

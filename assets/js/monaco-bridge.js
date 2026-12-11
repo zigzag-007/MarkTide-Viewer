@@ -287,7 +287,7 @@
           horizontalScrollbarSize: 8,
           useShadows: false
         },
-        scrollBeyondLastLine: false,
+        scrollBeyondLastLine: true,
         fontFamily: '"JetBrains Mono", "Fira Code", "Consolas", "Monaco", "Lucida Console", monospace',
         fontLigatures: false,
         fontSize: 16,

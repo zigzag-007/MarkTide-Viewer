@@ -297,6 +297,15 @@
       const panelTop = mobile.matches ? Math.max(16, headerBottom) : win.innerWidth <= 1080 ? headerBottom : top;
       navigation.style.setProperty('--outline-panel-top', `${panelTop}px`);
       navigation.style.setProperty('--outline-panel-bottom', `${Math.max(0, win.innerHeight - bottom)}px`);
+      if (doc.body.classList.contains('preview-only-active')) {
+        // Share the header's animated height instead of following it a frame later.
+        const extraTop = Math.max(0, bounds.top - headerBottom);
+        const movingTop = `calc(var(--preview-header-visible-height, ${headerBottom}px) + ${extraTop}px)`;
+        navigation.style.top = movingTop;
+        navigation.style.height = `max(80px, calc(${bottom}px - ${movingTop}))`;
+        navigation.style.setProperty('--outline-panel-top', mobile.matches
+          ? `max(16px, var(--preview-header-visible-height, ${headerBottom}px))` : movingTop);
+      }
       if (mobile.matches) {
         const corner = (reading.innerScroll ? pane : root).getBoundingClientRect();
         const right = reading.editorOnly ? 16 : Math.max(16, win.innerWidth - Math.min(corner.right, win.innerWidth) + 16);
@@ -718,7 +727,12 @@
       layoutPending = true;
     }
 
-    return { init, destroy, refresh: onRendered, sourceHeadings };
+    function layout() {
+      layoutPending = true;
+      refresh();
+    }
+
+    return { init, destroy, refresh: onRendered, layout, sourceHeadings };
   }
 
   global.MarkTideCreateOutlineController = createMarkTideOutlineController;

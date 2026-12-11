@@ -22,6 +22,8 @@ test('prepared assets reproduce every serialized controller and shared styleshee
     assert.doesNotMatch(source, /<\/script/i);
   }
   assert.ok(first.styles.length < original.styles.length);
+  assert.match(first.styles, /html:is\(\.preview-page-scrollbar,\.marktide-html-export\)/);
+  assert.match(first.styles, /scrollbar-width:thin/);
   assert.match(first.scripts.imageViewer, /Copyright.*Dmitry Semenov/);
   assert.match(first.styles, /PhotoSwipe main CSS/);
   for (const name of ['MarkTideCreateMermaidShared', 'MarkTideMermaidShared', 'MarkTideMermaidRenderPromise',

@@ -989,7 +989,7 @@ const checks = [
       const pdfExport = read('assets/js/print-handler.js');
       const styles = read('assets/js/markdown-styles.js');
 
-      return /<html lang="en" data-theme="\$\{currentTheme \|\| 'light'\}">/.test(htmlExport)
+      return /<html\b[^>]*\bdata-theme="\$\{currentTheme \|\| 'light'\}"[^>]*>/.test(htmlExport)
         && /<html lang="en" data-theme="light">/.test(pdfExport)
         && /background-color:\s*var\(--markdown-bg\)/.test(styles)
         && /color:\s*var\(--markdown-text-color\)/.test(styles)

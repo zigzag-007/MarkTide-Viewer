@@ -68,6 +68,22 @@
     --markdown-mermaid-border-color: rgba(255, 255, 255, 0.14);
   }
 
+  /* Use the TOC thumb style while keeping normal page scrolling. */
+  html:is(.preview-page-scrollbar, .marktide-html-export) {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--markdown-text-color) 28%, transparent) transparent;
+  }
+  html:is(.preview-page-scrollbar, .marktide-html-export)::-webkit-scrollbar { width: 7px; }
+  html:is(.preview-page-scrollbar, .marktide-html-export)::-webkit-scrollbar-track { background: transparent; }
+  html:is(.preview-page-scrollbar, .marktide-html-export)::-webkit-scrollbar-thumb {
+    border-radius: 8px;
+    border: 2px solid var(--markdown-bg);
+    background: color-mix(in srgb, var(--markdown-text-color) 28%, transparent);
+  }
+  html:is(.preview-page-scrollbar, .marktide-html-export)::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--markdown-text-color) 45%, transparent);
+  }
+
   .markdown-body {
     width: 100%;
     color-scheme: var(--markdown-color-scheme);

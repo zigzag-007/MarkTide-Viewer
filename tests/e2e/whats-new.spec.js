@@ -1,19 +1,19 @@
 const { expect, test } = require('playwright/test');
 const { waitForMarkTide } = require('../helpers/marktide-page');
 
-test('v1.8.7 badges and announcement match the release candidate', async ({ page }, testInfo) => {
+test('v1.8.8 badges and announcement match the release candidate', async ({ page }, testInfo) => {
   await page.goto('/index.html');
   await waitForMarkTide(page);
-  await expect(page.locator('.app-version-badge')).toHaveText(['v1.8.7', 'v1.8.7']);
+  await expect(page.locator('.app-version-badge')).toHaveText(['v1.8.8', 'v1.8.8']);
   await page.evaluate(() => window.MarkTideWhatsNew.show());
   const dialog = page.locator('.whats-new-dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('Better image handling and exports');
-  await expect(dialog).toContainText('Folded images');
+  await expect(dialog).toContainText('More room to write and read');
+  await expect(dialog).toContainText('Collapsible Preview header');
   await expect(dialog).not.toContainText('completed improvements');
   await expect(dialog).toHaveCSS('opacity', '1');
   await expect(dialog).toHaveCSS('filter', 'blur(0px)');
-  await page.screenshot({ path: testInfo.outputPath('v1.8.7-announcement.png') });
+  await page.screenshot({ path: testInfo.outputPath('v1.8.8-announcement.png') });
 });
 
 test('What’s New hides its scrollbar without disabling scrolling', async ({ page }) => {

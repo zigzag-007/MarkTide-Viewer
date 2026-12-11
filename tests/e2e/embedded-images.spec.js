@@ -86,7 +86,7 @@ for (const theme of ['light', 'dark']) for (const width of [1081, 1920]) for (co
   test(`new image allows Enter and writing below the fold at ${width}px in ${theme} with ${touch ? 'touch' : 'mouse'}`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: 860 }, hasTouch: touch,
       storageState: { cookies: [], origins: [{ origin: test.info().project.use.baseURL,
-        localStorage: [{ name: 'marktide-whats-new-dismissed', value: 'v1.8.7' }] }] } });
+        localStorage: [{ name: 'marktide-whats-new-dismissed', value: 'v1.8.8' }] }] } });
     const page = await context.newPage();
     try {
       await page.goto(test.info().project.use.baseURL + '/index.html');

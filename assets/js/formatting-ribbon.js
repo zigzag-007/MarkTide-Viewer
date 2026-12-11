@@ -161,9 +161,12 @@
     ribbon.hidden = false;
     const endHeight = next ? 0 : ribbon.getBoundingClientRect().height;
     const moving = animate && !win.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // Read the starting clip before revealing a previously hidden ribbon.
-    if (moving) win.getComputedStyle(ribbon.querySelector('.ribbon-groups')).clipPath;
     host.classList.toggle('ribbon-folding', moving);
+    // Set both starting clips before changing the fold direction.
+    if (moving) {
+      win.getComputedStyle(ribbon).clipPath;
+      win.getComputedStyle(ribbon.querySelector('.ribbon-groups')).clipPath;
+    }
     host.classList.toggle('ribbon-collapsed', next);
     const finish = () => {
       if (revision !== foldRevision) return;
@@ -175,7 +178,7 @@
     };
     if (moving) {
       fold = host.animate([{height:`${startHeight}px`}, {height:`${endHeight}px`}],
-        {duration:180, easing:'cubic-bezier(0.32, 0.72, 0, 1)'});
+        {duration:420, easing:'cubic-bezier(0.32, 0.72, 0, 1)'});
       fold.finished.then(finish, () => {});
     } else finish();
     fitGutter();
@@ -412,8 +415,11 @@
     // Size the tools from their own surface, ready for a future floating ribbon.
     sizeObserver = new win.ResizeObserver(() => {
       if (!ribbon.hidden) ribbon.style.setProperty('--ribbon-width', `${ribbon.clientWidth}px`);
+      // Keep navigation beside the moving panes before the next paint.
+      win.MarkTideOutline?.layout();
     });
     sizeObserver.observe(ribbon);
+    sizeObserver.observe(host);
     win.addEventListener('marktide:monaco-ready', schedule, { once: true });
     sync();
     win.MarkTideCommands.schedule();

@@ -5,32 +5,32 @@
   'use strict';
 
   const STORAGE_KEY = 'marktide-whats-new-dismissed';
-  const CURRENT_VERSION = 'v1.8.7';
+  const CURRENT_VERSION = 'v1.8.8';
 
   const RELEASE = {
     version: CURRENT_VERSION,
-    tagline: 'Work more comfortably with images and fresh HTML exports.',
-    headline: 'Better image handling and exports',
+    tagline: 'Make more room for your document while editing and reading.',
+    headline: 'More room to write and read',
     highlights: [
       {
         icon: 'bi-list-ul',
-        title: 'Image loading',
-        text: 'Read clear fallback messages when an image cannot load.'
+        title: 'More space in the editor',
+        text: 'Scroll past the last line to keep the end of your document in a comfortable writing position.'
       },
       {
         icon: 'bi-signpost',
-        title: 'Folded images',
-        text: 'Keep embedded image sources folded while editing.'
+        title: 'Collapsible Preview header',
+        text: 'Collapse the Preview header when you want more reading space.'
       },
       {
         icon: 'bi-pin-angle',
-        title: 'Prepared HTML exports',
-        text: 'Export shared document styles and controls using prepared assets.'
+        title: 'Smoother toolbar folding',
+        text: 'The editor and Preview move together as the toolbar collapses.'
       },
       {
         icon: 'bi-mouse',
-        title: 'Image consistency',
-        text: 'Open standalone images with empty alt text and render consecutive images consistently.'
+        title: 'Controls on small screens',
+        text: 'Reach the Preview header controls on narrow screens.'
       }
     ]
   };

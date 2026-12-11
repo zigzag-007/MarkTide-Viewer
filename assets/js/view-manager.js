@@ -81,7 +81,8 @@ class ViewManager {
     if (!previewPane) return;
 
     const header = document.querySelector('.app-header');
-    const headerHeight = header ? header.offsetHeight : 0;
+    const headerSpace = document.querySelector('.preview-header-space:not([hidden])');
+    const headerHeight = headerSpace ? headerSpace.getBoundingClientRect().height : header ? header.offsetHeight : 0;
 
     const dropzone = document.getElementById('dropzone');
     let dropzoneTotal = 0;
