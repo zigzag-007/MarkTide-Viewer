@@ -49,10 +49,11 @@ body.preview-only-active .app-header {
   flex-shrink: 0;
   overflow-anchor: none;
   transform: translateY(calc(var(--preview-header-visible-height) - 100%));
-  transition: visibility 420ms;
+  transition: none;
 }
 body.preview-only-active.preview-header-collapsed .app-header {
   visibility: hidden;
+  transition: visibility 420ms;
   pointer-events: none;
 }
 .preview-header-restore {
